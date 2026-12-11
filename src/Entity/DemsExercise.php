@@ -29,6 +29,10 @@ class DemsExercise
     #[ORM\Column(length: 2048)]
     private string $imagePath = '';
 
+    /** @var list<string> */
+    #[ORM\Column(type: Types::JSON)]
+    private array $imagePaths = [];
+
     #[ORM\Column(type: Types::TEXT)]
     private string $clinicalPresentation = '';
 
@@ -53,7 +57,21 @@ class DemsExercise
     public function getMaskedName(): string { return $this->maskedName; }
     public function setMaskedName(string $maskedName): static { $this->maskedName = $maskedName; return $this; }
     public function getImagePath(): string { return $this->imagePath; }
-    public function setImagePath(string $imagePath): static { $this->imagePath = $imagePath; return $this; }
+    public function setImagePath(string $imagePath): static
+    {
+        $this->imagePath = $imagePath;
+        $this->imagePaths = $imagePath !== '' ? [$imagePath] : [];
+        return $this;
+    }
+    /** @return list<string> */
+    public function getImagePaths(): array { return $this->imagePaths !== [] ? $this->imagePaths : ($this->imagePath !== '' ? [$this->imagePath] : []); }
+    /** @param list<string> $imagePaths */
+    public function setImagePaths(array $imagePaths): static
+    {
+        $this->imagePaths = array_values($imagePaths);
+        $this->imagePath = $this->imagePaths[0] ?? '';
+        return $this;
+    }
     public function getClinicalPresentation(): string { return $this->clinicalPresentation; }
     public function setClinicalPresentation(string $clinicalPresentation): static { $this->clinicalPresentation = $clinicalPresentation; return $this; }
     public function getIdentification(): string { return $this->identification; }

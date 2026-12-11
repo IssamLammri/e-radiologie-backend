@@ -41,6 +41,12 @@ class MedicalClassification
     #[ORM\Column(length: 120, nullable: true)]
     private ?string $calculatorKey = null;
 
+    #[ORM\Column(length: 16)]
+    private string $rulesMode = 'STRUCTURED';
+
+    #[ORM\Column(type: Types::TEXT)]
+    private string $rulesHtml = '';
+
     /** @var Collection<int, EvaluationRule> */
     #[ORM\OneToMany(mappedBy: 'classification', targetEntity: EvaluationRule::class, cascade: ['persist', 'remove'], orphanRemoval: true)]
     #[ORM\OrderBy(['position' => 'ASC', 'id' => 'ASC'])]
@@ -64,6 +70,10 @@ class MedicalClassification
     public function setIndications(string $indications): static { $this->indications = $indications; return $this; }
     public function getCalculatorKey(): ?string { return $this->calculatorKey; }
     public function setCalculatorKey(?string $calculatorKey): static { $this->calculatorKey = $calculatorKey; return $this; }
+    public function getRulesMode(): string { return $this->rulesMode; }
+    public function setRulesMode(string $rulesMode): static { $this->rulesMode = $rulesMode; return $this; }
+    public function getRulesHtml(): string { return $this->rulesHtml; }
+    public function setRulesHtml(string $rulesHtml): static { $this->rulesHtml = $rulesHtml; return $this; }
     /** @return Collection<int, EvaluationRule> */
     public function getRules(): Collection { return $this->rules; }
     public function addRule(EvaluationRule $item): static
