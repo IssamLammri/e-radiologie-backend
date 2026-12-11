@@ -44,11 +44,12 @@ jobs:
                       test "$(grep -E '^APP_LOCAL_SETUP=' .env.local | tail -n 1 | cut -d= -f2-)" = "0"
                       export LOCAL_UID="$(id -u)"
                       export LOCAL_GID="$(id -g)"
-                      docker compose --env-file .env.local config --quiet
-                      if ! docker compose --env-file .env.local up -d --build --wait --wait-timeout 900; then
+                      compose="sudo -n docker compose -f docker-compose.yml -f /home/ubuntu/deploy/e-radiologie-secure.yml --env-file .env.local"
+                      $compose config --quiet
+                      if ! $compose up -d --build --wait --wait-timeout 900; then
                           echo "Backend startup failed. Showing service status and recent logs:"
-                          docker compose --env-file .env.local ps -a
-                          docker compose --env-file .env.local logs --no-color --tail=200 php
+                          $compose ps -a
+                          $compose logs --no-color --tail=200 php
                           exit 1
                       fi
 
