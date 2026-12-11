@@ -43,7 +43,7 @@ final class EditorialContent
             'specialties' => ['name' => 255],
             'classifications' => ['name' => 255, 'type' => 120, 'description' => 50000, 'indications' => 50000],
             'courses' => ['title' => 255, 'imagePath' => 2048, 'authorName' => 255, 'institution' => 255],
-            'dems-exercises' => ['name' => 255, 'maskedName' => 255, 'imagePath' => 2048, 'clinicalPresentation' => 50000] + array_fill_keys(self::ANSWERS, 50000),
+            'dems-exercises' => ['name' => 255, 'maskedName' => 255, 'clinicalPresentation' => 50000] + array_fill_keys(self::ANSWERS, 50000),
             'report-exams' => ['name' => 255],
             'report-templates' => ['label' => 255, 'category' => 16, 'contentHtml' => 200000],
             default => [],
@@ -78,6 +78,36 @@ final class EditorialContent
         }
         if (array_key_exists('imagePath', $data) && !$this->validMediaPath($data['imagePath'])) {
             $errors['imagePath'][] = 'Utiliser une image importée ou une URL HTTP(S).';
+        }
+        if ($resource === 'dems-exercises' && ($creating || array_key_exists('imagePaths', $data))) {
+            if (array_key_exists('imagePaths', $data)) {
+                $paths = $data['imagePaths'];
+                if (!is_array($paths) || !array_is_list($paths) || count($paths) < 1 || count($paths) > 30) {
+                    $errors['imagePaths'][] = 'Ajoutez entre 1 et 30 images.';
+                } else {
+                    foreach ($paths as $i => $path) {
+                        if (!$this->validMediaPath($path)) {
+                            $errors["imagePaths.$i"][] = 'Utiliser une image importée ou une URL HTTP(S).';
+                        }
+                    }
+                }
+            } elseif ($creating && !array_key_exists('imagePath', $data)) {
+                $errors['imagePaths'][] = 'Ajoutez au moins une image.';
+            }
+        }
+        if ($resource === 'classifications') {
+            $mode = $data['rulesMode'] ?? 'STRUCTURED';
+            if (!in_array($mode, ['STRUCTURED', 'HTML'], true)) {
+                $errors['rulesMode'][] = 'Choisir les règles structurées ou le contenu HTML.';
+            }
+            if (array_key_exists('rulesHtml', $data) && (!is_string($data['rulesHtml']) || mb_strlen($data['rulesHtml']) > 200000)) {
+                $errors['rulesHtml'][] = 'Contenu HTML invalide ou trop long.';
+            } elseif ($mode === 'HTML' && ($creating || array_key_exists('rulesHtml', $data))) {
+                $html = $data['rulesHtml'] ?? '';
+                if (!is_string($html) || trim($this->cleanHtml($html)) === '') {
+                    $errors['rulesHtml'][] = 'Le contenu HTML doit contenir du contenu affichable.';
+                }
+            }
         }
         if (array_key_exists('rules', $data)) {
             if (!is_array($data['rules']) || !array_is_list($data['rules']) || count($data['rules']) > 200) {
@@ -159,6 +189,13 @@ final class EditorialContent
         foreach ($plain as $field) {
             if (array_key_exists($field, $data)) { $entity->{'set'.ucfirst($field)}(is_string($data[$field]) ? trim($data[$field]) : $data[$field]); }
         }
+        if ($entity instanceof DemsExercise && array_key_exists('imagePaths', $data)) {
+            $entity->setImagePaths($data['imagePaths']);
+        }
+        if ($entity instanceof MedicalClassification) {
+            if (array_key_exists('rulesMode', $data)) { $entity->setRulesMode($data['rulesMode']); }
+            if (array_key_exists('rulesHtml', $data)) { $entity->setRulesHtml($this->cleanHtml($data['rulesHtml'])); }
+        }
         if ($entity instanceof MedicalClassification || $entity instanceof Course) {
             if (isset($data['specialtyId'])) { $entity->setSpecialty($this->em->find(Specialty::class, $data['specialtyId'])); }
         }
@@ -215,8 +252,11 @@ final class EditorialContent
             $result['specialtyId'] = $entity->getSpecialty()->getId();
         }
         if ($entity instanceof MedicalClassification) {
+            $result['rulesMode'] = $entity->getRulesMode();
+            $result['rulesHtml'] = $entity->getRulesHtml();
             $result['rules'] = array_values(array_map(static fn (EvaluationRule $r) => ['id' => $r->getId(), 'grade' => $r->getGrade(), 'semiology' => $r->getSemiology(), 'clinicalDescription' => $r->getClinicalDescription(), 'position' => $r->getPosition()], $entity->getRules()->toArray()));
         }
+        if ($entity instanceof DemsExercise) { $result['imagePaths'] = $entity->getImagePaths(); }
         if ($entity instanceof Course && $detail) { $result['sections'] = $this->sections($entity); }
         if ($entity instanceof DemsExercise && $admin) { $result['answers'] = $this->answers($entity); }
         if ($entity instanceof ReportExam) {
