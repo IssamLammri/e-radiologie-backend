@@ -72,7 +72,7 @@ final class EditorialController extends AbstractController
     public function create(string $resource, Request $request, EntityManagerInterface $em, EditorialContent $content): JsonResponse
     {
         $data = $this->payload($request);
-        $errors = $content->validate($resource, $data, true);
+        $errors = $content->validate($resource, $data);
         if ($errors) { return $this->json(['message' => 'Données invalides.', 'errors' => $errors], 422); }
         $class = EditorialContent::RESOURCES[$resource];
         $item = new $class();
@@ -89,7 +89,7 @@ final class EditorialController extends AbstractController
         $item = $em->find(EditorialContent::RESOURCES[$resource], $id);
         if (!$item) { throw $this->createNotFoundException('Contenu introuvable.'); }
         $data = $this->payload($request);
-        $errors = $content->validate($resource, $data, false);
+        $errors = $content->validate($resource, $data, $item);
         if ($errors) { return $this->json(['message' => 'Données invalides.', 'errors' => $errors], 422); }
         $content->apply($item, $data);
         $em->flush();

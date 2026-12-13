@@ -62,6 +62,18 @@ try {
     check(isset($upload['path']), 'Validated media upload');
     $mediaPath = $upload['path'];
     $image = $mediaPath;
+    $classificationPath = '/api/admin/content/classifications/'.$c['id'];
+    callApi($classificationPath, 'PATCH', ['rulesMode' => 'HTML'], $admin, 422);
+    $html = '<!doctype html><html lang="fr"><head><title>Test</title></head><body>'
+        .'<h2>Règle HTML</h2><table><tr><th>Classe A</th></tr></table><img src="'.$image.'" alt="Exemple"></body></html>';
+    callApi($classificationPath, 'PATCH', ['rulesMode' => 'HTML', 'rulesHtml' => $html], $admin);
+    callApi($classificationPath, 'PATCH', ['rulesHtml' => '<p>&nbsp;</p>'], $admin, 422);
+    callApi($classificationPath, 'PATCH', ['rulesHtml' => '<p>'.str_repeat('é', 100000).'</p>'], $admin, 422);
+    $published = callApi('/api/content/classifications/'.$c['id']);
+    check($published['rulesMode'] === 'HTML' && str_contains($published['rulesHtml'], '<th>Classe A</th>'), 'HTML rules are published');
+    check(str_contains($published['rulesHtml'], 'src="'.$image.'"'), 'Uploaded image URL is preserved in HTML');
+    check($published['rules'][0]['grade'] === 'A', 'HTML update preserves structured rules');
+
     $blocks = [ ['contentHtml' => '<p>Texte seul <strong>conservé</strong><script>alert(1)</script><a href="javascript:alert(1)">lien</a></p>', 'imagePath' => null, 'layout' => 'IMAGE_LEFT'], ['contentHtml' => '', 'imagePath' => $image, 'layout' => 'IMAGE_LEFT'] ];
     foreach (['IMAGE_LEFT', 'IMAGE_RIGHT', 'IMAGE_TOP', 'IMAGE_BOTTOM'] as $layout) $blocks[] = ['contentHtml' => '<p>Texte et image.</p>', 'imagePath' => $image, 'layout' => $layout];
     $course = createContent('courses', ['specialtyId' => $s['id'], 'title' => "Cours $suffix", 'imagePath' => $image, 'authorName' => 'Rédacteur test', 'institution' => 'Établissement test', 'sections' => [ ['title' => 'Introduction', 'blocks' => $blocks, 'children' => [['title' => 'Sous-titre', 'blocks' => [], 'children' => []]]], ['title' => 'Deuxième section', 'blocks' => [], 'children' => []] ]]);
@@ -75,6 +87,11 @@ try {
     $refs = ['identification' => 'Référence 1', 'analyticStudy' => 'Référence 2', 'syntheticStudy' => 'Référence 3', 'differentialDiagnosis' => 'Référence 4', 'management' => 'Référence 5'];
     $exercise = createContent('dems-exercises', ['name' => "Planchage $suffix", 'maskedName' => "Titre alternatif $suffix", 'imagePath' => $image, 'clinicalPresentation' => 'Énoncé de test.'] + $refs);
     $public = callApi('/api/content/dems-exercises/'.$exercise['id']);
+    check($public['imagePaths'] === [$image], 'Legacy single image is still available');
+    $gallery = ['https://example.test/second.png', $image];
+    callApi('/api/admin/content/dems-exercises/'.$exercise['id'], 'PATCH', ['imagePaths' => $gallery], $admin);
+    $public = callApi('/api/content/dems-exercises/'.$exercise['id']);
+    check($public['imagePaths'] === $gallery && $public['imagePath'] === $gallery[0], 'Gallery order and cover are published');
     check(!isset($public['answers']) && !isset($public['identification']), 'References must not be sent before reveal');
     check(callApi('/api/content/dems-exercises/'.$exercise['id'].'/results', 'POST')['answers'] === $refs, 'Explicit reveal returns references');
     echo "3. DEMS : énoncé séparé et références révélées uniquement par action explicite : OK\n";
