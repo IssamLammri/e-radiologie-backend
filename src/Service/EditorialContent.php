@@ -36,8 +36,9 @@ final class EditorialContent
     }
 
     /** Validate the entire document before any entity is changed. */
-    public function validate(string $resource, array $data, bool $creating): array
+    public function validate(string $resource, array $data, ?object $existing = null): array
     {
+        $creating = $existing === null;
         $errors = [];
         $fields = match ($resource) {
             'specialties' => ['name' => 255],
@@ -96,16 +97,22 @@ final class EditorialContent
             }
         }
         if ($resource === 'classifications') {
-            $mode = $data['rulesMode'] ?? 'STRUCTURED';
+            $classification = $existing instanceof MedicalClassification ? $existing : null;
+            $hasMode = array_key_exists('rulesMode', $data);
+            $hasHtml = array_key_exists('rulesHtml', $data);
+            $mode = $hasMode ? $data['rulesMode'] : ($classification?->getRulesMode() ?? 'STRUCTURED');
+            $html = $hasHtml ? $data['rulesHtml'] : ($classification?->getRulesHtml() ?? '');
             if (!in_array($mode, ['STRUCTURED', 'HTML'], true)) {
                 $errors['rulesMode'][] = 'Choisir les règles structurées ou le contenu HTML.';
             }
-            if (array_key_exists('rulesHtml', $data) && (!is_string($data['rulesHtml']) || mb_strlen($data['rulesHtml']) > 200000)) {
-                $errors['rulesHtml'][] = 'Contenu HTML invalide ou trop long.';
-            } elseif ($mode === 'HTML' && ($creating || array_key_exists('rulesHtml', $data))) {
-                $html = $data['rulesHtml'] ?? '';
-                if (!is_string($html) || trim($this->cleanHtml($html)) === '') {
-                    $errors['rulesHtml'][] = 'Le contenu HTML doit contenir du contenu affichable.';
+            // The sanitizer caps its input in bytes, so reject oversized input before it gets truncated.
+            if ($hasHtml && (!is_string($html) || strlen($html) > 200000)) {
+                $errors['rulesHtml'][] = 'Contenu HTML invalide ou trop long (200 ko maximum).';
+            } elseif ($mode === 'HTML' && ($creating || $hasMode || $hasHtml)) {
+                $clean = $hasHtml ? $this->cleanHtml($html) : $html;
+                $text = html_entity_decode(strip_tags($clean), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                if (!preg_match('/[^\s\p{Z}]/u', $text) && !preg_match('/<img\b[^>]*\ssrc="[^"]+"/i', $clean)) {
+                    $errors['rulesHtml'][] = 'Ajoutez du texte ou une image avec une URL dans le contenu HTML.';
                 }
             }
         }
