@@ -7,6 +7,9 @@ on:
 
     workflow_dispatch:
 
+concurrency:
+    group: e-radiologie-backend-production
+
 jobs:
     deploy:
         runs-on: ubuntu-latest
@@ -25,7 +28,7 @@ jobs:
                       cd ~/projets/e-radiologie-backend
 
                       echo "Pull latest master..."
-                      git pull origin master
+                      git pull --ff-only origin master
 
                       echo "Build and start using server .env.local..."
                       test -f .env.local
@@ -53,4 +56,21 @@ jobs:
                           exit 1
                       fi
 
+                      # The production Compose override runs PHP-FPM directly.
+                      # It does not execute the local startup script that runs migrations.
+                      echo "Apply and verify database migrations..."
+                      $compose exec -T php php bin/console doctrine:migrations:migrate --no-interaction
+                      $compose exec -T php php bin/console doctrine:migrations:up-to-date --no-interaction
+
+                      echo "Refresh Symfony and Doctrine caches, then restart PHP-FPM..."
+                      $compose exec -T php php bin/console cache:clear --no-interaction
+                      $compose restart php
+
                       echo "Deployment completed."
+
+            - name: Verify the editorial API
+              run: |
+                  for resource in classifications dems-exercises; do
+                      curl --fail --silent --show-error --retry 5 --retry-connrefused --retry-delay 2 \
+                          --output /dev/null "https://api.e-radiologie.com/api/content/${resource}?limit=1"
+                  done
